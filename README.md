@@ -21,7 +21,7 @@ Here is how the project looks in action:
 
 ---
 
-## 🛠️ Features
+## Features
 
 - **Local Autonomy:** Security logic (`Idle`, `Armed`, `Alarm`) is handled directly on the ESP32 using ESPHome scripts and lambdas. Zero reliance on network stability for core safety.
 - **Dynamic LED Feedback:**
