@@ -7,8 +7,8 @@ esp32:
     type: arduino
 
 wifi:
-  ssid: "kubikovi"
-  password: "WeKu4auwrnwwkS5Y"
+  ssid: "changeme"
+  password: "changeme"
 
 logger:
 
@@ -17,35 +17,24 @@ api:
 ota:
   platform: esphome
 
-# --------------------------------------------------
-# OUTPUTY
-# --------------------------------------------------
 
 output:
-  # červená LED – normálně GPIO
   - platform: gpio
     id: red_led
     pin: GPIO21
 
-  # zelená LED – PWM (ztlumitelná)
   - platform: ledc
     id: green_led
     pin: GPIO17
     frequency: 1000 Hz
 
-  # pasivní bzučák
   - platform: ledc
     id: buzzer
     pin: GPIO16
     frequency: 2000 Hz
 
-# --------------------------------------------------
-# BINÁRNÍ SENZORY
-# --------------------------------------------------
-
 binary_sensor:
 
-  # dveře – reed
   - platform: gpio
     id: door
     name: "Dveře pokoj"
@@ -61,7 +50,6 @@ binary_sensor:
       then:
         - script.execute: update_state
 
-  # LOCK z Home Assistanta
   - platform: homeassistant
     id: ha_lock
     entity_id: input_boolean.alarm_lock
@@ -71,10 +59,6 @@ binary_sensor:
     on_release:
       then:
         - script.execute: update_state
-
-# --------------------------------------------------
-# LOCK přepínač u zařízení
-# --------------------------------------------------
 
 switch:
   - platform: template
@@ -96,10 +80,6 @@ switch:
           data:
             entity_id: input_boolean.alarm_lock
 
-# --------------------------------------------------
-# DHT11
-# --------------------------------------------------
-
 sensor:
   - platform: dht
     pin: GPIO4
@@ -110,13 +90,8 @@ sensor:
       name: "Pokoj vlhkost"
     update_interval: 30s
 
-# --------------------------------------------------
-# SCRIPTY – logika alarmu
-# --------------------------------------------------
-
 script:
 
-  # přepočet stavu
   - id: update_state
     mode: restart
     then:
@@ -135,7 +110,6 @@ script:
                 else:
                   - script.execute: idle_mode
 
-  # klid
   - id: idle_mode
     mode: restart
     then:
@@ -146,8 +120,7 @@ script:
           id: green_led
           level: 1%
       - output.turn_off: buzzer
-
-  # střeženo
+      
   - id: armed_mode
     mode: restart
     then:
@@ -156,7 +129,7 @@ script:
       - script.execute: armed_blink
       - output.turn_off: buzzer
 
-  # poplach
+
   - id: alarm_mode
     mode: restart
     then:
@@ -167,7 +140,6 @@ script:
           id: buzzer
           level: 80%
 
-  # červená – pomalé blikání (střeženo)
   - id: armed_blink
     mode: restart
     then:
@@ -180,7 +152,6 @@ script:
             - output.turn_off: red_led
             - delay: 850ms
 
-  # červená – rychlé blikání (alarm)
   - id: alarm_blink
     mode: restart
     then:
