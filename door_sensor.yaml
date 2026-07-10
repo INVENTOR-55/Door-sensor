@@ -1,0 +1,195 @@
+esphome:
+  name: door-sensor
+
+esp32:
+  board: esp32dev
+  framework:
+    type: arduino
+
+wifi:
+  ssid: "kubikovi"
+  password: "WeKu4auwrnwwkS5Y"
+
+logger:
+
+api:
+
+ota:
+  platform: esphome
+
+# --------------------------------------------------
+# OUTPUTY
+# --------------------------------------------------
+
+output:
+  # červená LED – normálně GPIO
+  - platform: gpio
+    id: red_led
+    pin: GPIO21
+
+  # zelená LED – PWM (ztlumitelná)
+  - platform: ledc
+    id: green_led
+    pin: GPIO17
+    frequency: 1000 Hz
+
+  # pasivní bzučák
+  - platform: ledc
+    id: buzzer
+    pin: GPIO16
+    frequency: 2000 Hz
+
+# --------------------------------------------------
+# BINÁRNÍ SENZORY
+# --------------------------------------------------
+
+binary_sensor:
+
+  # dveře – reed
+  - platform: gpio
+    id: door
+    name: "Dveře pokoj"
+    device_class: door
+    pin:
+      number: GPIO15
+      mode: INPUT_PULLDOWN
+      inverted: true
+    on_press:
+      then:
+        - script.execute: update_state
+    on_release:
+      then:
+        - script.execute: update_state
+
+  # LOCK z Home Assistanta
+  - platform: homeassistant
+    id: ha_lock
+    entity_id: input_boolean.alarm_lock
+    on_press:
+      then:
+        - script.execute: update_state
+    on_release:
+      then:
+        - script.execute: update_state
+
+# --------------------------------------------------
+# LOCK přepínač u zařízení
+# --------------------------------------------------
+
+switch:
+  - platform: template
+    name: "Alarm LOCK"
+    id: esp_lock_switch
+
+    lambda: |-
+      return id(ha_lock).state;
+
+    turn_on_action:
+      - homeassistant.service:
+          service: input_boolean.turn_on
+          data:
+            entity_id: input_boolean.alarm_lock
+
+    turn_off_action:
+      - homeassistant.service:
+          service: input_boolean.turn_off
+          data:
+            entity_id: input_boolean.alarm_lock
+
+# --------------------------------------------------
+# DHT11
+# --------------------------------------------------
+
+sensor:
+  - platform: dht
+    pin: GPIO4
+    model: DHT11
+    temperature:
+      name: "Pokoj teplota"
+    humidity:
+      name: "Pokoj vlhkost"
+    update_interval: 30s
+
+# --------------------------------------------------
+# SCRIPTY – logika alarmu
+# --------------------------------------------------
+
+script:
+
+  # přepočet stavu
+  - id: update_state
+    mode: restart
+    then:
+      - if:
+          condition:
+            lambda: |-
+              return id(ha_lock).state && id(door).state;
+          then:
+            - script.execute: alarm_mode
+          else:
+            - if:
+                condition:
+                  binary_sensor.is_on: ha_lock
+                then:
+                  - script.execute: armed_mode
+                else:
+                  - script.execute: idle_mode
+
+  # klid
+  - id: idle_mode
+    mode: restart
+    then:
+      - script.stop: armed_blink
+      - script.stop: alarm_blink
+      - output.turn_off: red_led
+      - output.set_level:
+          id: green_led
+          level: 1%
+      - output.turn_off: buzzer
+
+  # střeženo
+  - id: armed_mode
+    mode: restart
+    then:
+      - script.stop: alarm_blink
+      - output.turn_off: green_led
+      - script.execute: armed_blink
+      - output.turn_off: buzzer
+
+  # poplach
+  - id: alarm_mode
+    mode: restart
+    then:
+      - script.stop: armed_blink
+      - output.turn_off: green_led
+      - script.execute: alarm_blink
+      - output.set_level:
+          id: buzzer
+          level: 80%
+
+  # červená – pomalé blikání (střeženo)
+  - id: armed_blink
+    mode: restart
+    then:
+      - while:
+          condition:
+            binary_sensor.is_on: ha_lock
+          then:
+            - output.turn_on: red_led
+            - delay: 150ms
+            - output.turn_off: red_led
+            - delay: 850ms
+
+  # červená – rychlé blikání (alarm)
+  - id: alarm_blink
+    mode: restart
+    then:
+      - while:
+          condition:
+            lambda: |-
+              return id(ha_lock).state && id(door).state;
+          then:
+            - output.turn_on: red_led
+            - delay: 200ms
+            - output.turn_off: red_led
+            - delay: 200ms
